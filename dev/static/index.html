@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Слепой дилер — карточный клуб</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">♠ СЛЕПОЙ ДИЛЕР</a><a href="/source" target="_blank" rel="noopener">Исходник дилера ↗</a></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">ЗАКРЫТЫЙ КАРТОЧНЫЙ КЛУБ · MISC CTF</p>
+      <h1>Удача любит<br><em>предсказуемых.</em></h1>
+      <p>Дилер хвастается собственной тасовкой. Три колоды он покажет бесплатно.
+      Предскажите первые пять карт следующей колоды десять раз подряд — и приз ваш.</p>
+      <button id="new" class="gold">Сесть за стол</button>
+      <span class="note">16 карт · 10 раундов · одна ошибка</span>
+    </section>
+    <p id="message" role="status" aria-live="polite">Стол свободен. Испытаете дилера?</p>
+    <section id="game" hidden>
+      <div class="section-title"><h2>За счёт заведения</h2><span>Три тренировочные колоды · слева направо</span></div>
+      <div id="practice"></div>
+      <section class="table">
+        <div class="section-title"><h2 id="round">Ваша ставка</h2><span id="score"></span></div>
+        <p>Выберите пять карт в порядке раздачи. Нажмите на выбранную карту, чтобы убрать её.</p>
+        <div id="chosen" class="chosen" aria-label="Ваш прогноз"></div>
+        <div id="picker" class="picker" aria-label="Выбор карт"></div>
+        <div class="actions"><button id="guess" class="gold" disabled>Проверить прогноз</button><button id="clear" class="plain">Очистить</button></div>
+        <div id="reveal" hidden><h3>Колода дилера</h3><div id="actual" class="deck"></div></div>
+        <pre id="flag" hidden></pre>
+      </section>
+    </section>
+  </main>
+  <footer>♣ ♦ ♥ ♠ <span>У каждого стола свои секреты.</span></footer>
+</body>
+</html>
