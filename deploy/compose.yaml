@@ -9,6 +9,7 @@ services:
       FLAG: "${FLAG:?Set FLAG before starting the challenge}"
       HOST: "0.0.0.0"
       PORT: "8080"
+      WORKERS: "32"
     restart: unless-stopped
     read_only: true
     cap_drop:

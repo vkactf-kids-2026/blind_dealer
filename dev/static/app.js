@@ -5,6 +5,7 @@ const cards = Object.keys(suits).flatMap(s => [..."JQKA"].map(r => r + s));
 let game = null;
 let chosen = [];
 let busy = false;
+let actionGeneration = 0;
 
 function card(code, onClick) {
   const el = document.createElement(onClick ? "button" : "span");
@@ -67,23 +68,73 @@ function renderGame() {
   renderSelection();
 }
 
-async function request(path, body) {
-  const response = await fetch(path, body === undefined ? {} : {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)
+async function requestOnce(path, body, signal) {
+  const response = await fetch(path, body === undefined ? {signal, cache: "no-store"} : {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body), signal, cache: "no-store"
   });
+  if (response.status === 409 && path === "/api/guess") {
+    // The previous attempt may have committed the move before its response
+    // was lost. The round guard prevents applying it twice; read its result.
+    const current = await requestOnce("/api/state", undefined, signal);
+    if (current.wins >= body.round || current.status !== "playing") return current;
+  }
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || "Ошибка сервера");
   return data;
 }
 
+async function request(path, body) {
+  if (path === "/api/new") {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    body = {...body, request_id: [...bytes].map(x => x.toString(16).padStart(2, "0")).join("")};
+  }
+  const controller = new AbortController();
+  const timers = [];
+  const deadline = setTimeout(() => controller.abort(), 8000);
+  // A slow network path must not make every move wait several seconds.
+  // Start at most two additional attempts if the first has not returned.
+  // Starts share request_id; guesses share the expected round number.
+  const attempts = [0, 800, 1600].map(delay => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      requestOnce(path, body, controller.signal).then(resolve, reject);
+    }, delay);
+    timers.push(timer);
+    controller.signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(new DOMException("Request cancelled", "AbortError"));
+    }, {once: true});
+  }));
+  try {
+    return await Promise.any(attempts);
+  } catch (error) {
+    const cause = error.errors?.find(item => item.name !== "AbortError");
+    throw new Error(cause?.message || "Дилер не ответил. Попробуйте ещё раз.");
+  } finally {
+    clearTimeout(deadline);
+    timers.forEach(clearTimeout);
+    controller.abort();
+  }
+}
+
 async function act(path, body) {
+  actionGeneration++;
   busy = true; renderSelection();
+  $("message").textContent = path === "/api/new" ? "Дилер готовит стол…" : "Дилер проверяет ваш ход…";
   try {
     game = await request(path, body);
     chosen = [];
     renderGame();
   } catch (error) {
-    $("message").textContent = `Не удалось выполнить ход: ${error.message} Обновите страницу, чтобы проверить состояние стола.`;
+    try {
+      game = await request("/api/state");
+      chosen = [];
+      renderGame();
+      $("message").textContent = "Связь восстановлена. Показано текущее состояние стола.";
+    } catch (_) {
+      game = null;
+      $("message").textContent = `Нет связи с дилером: ${error.message} Обновите страницу или начните новую игру.`;
+    }
   } finally {
     busy = false; renderSelection();
   }
@@ -93,12 +144,20 @@ $("new").onclick = () => act("/api/new", {});
 $("guess").onclick = () => act("/api/guess", {round: game.round, cards: [...chosen]});
 $("clear").onclick = () => { chosen = []; renderSelection(); };
 (async () => {
-  busy = true; renderSelection();
+  const generation = actionGeneration;
+  renderSelection();
   try {
-    const response = await fetch("/api/state");
-    if (response.ok) { game = await response.json(); renderGame(); }
-    else if (response.status !== 404) throw new Error("Ошибка сервера");
+    // A missing session is normal on the first visit. Do not block the start
+    // button while the background restoration waits on a slow network path.
+    const restored = await request("/api/state");
+    if (generation !== actionGeneration) return;
+    game = restored;
+    renderGame();
   } catch (_) {
-    $("message").textContent = "Нет связи с дилером. Попробуйте обновить страницу.";
-  } finally { busy = false; renderSelection(); }
+    if (generation === actionGeneration) {
+      $("message").textContent = "Стол свободен. Нажмите «Сесть за стол», чтобы начать.";
+    }
+  } finally {
+    if (generation === actionGeneration) renderSelection();
+  }
 })();
